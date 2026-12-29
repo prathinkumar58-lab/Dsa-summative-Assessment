@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}CampusFind — DSA Lost &amp; Found{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">CF</div>
+        <div>
+          <div class="brand-title">CampusFind</div>
+          <div class="brand-sub">DSA Lost &amp; Found System</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">Overview</div>
+      <a href="{{ url_for('dashboard') }}" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">
+        <span>Dashboard</span>
+        <span class="nav-tag">HOME</span>
+      </a>
+
+      <div class="nav-section-label">Core DSA Modules</div>
+      <a href="{{ url_for('items_page') }}" class="nav-link {% if active_page == 'items' %}active{% endif %}">
+        <span>Items &amp; Undo Stack</span>
+        <span class="nav-tag">F1·F6</span>
+      </a>
+      <a href="{{ url_for('search_page') }}" class="nav-link {% if active_page == 'search' %}active{% endif %}">
+        <span>Search &amp; Hashing</span>
+        <span class="nav-tag">F2</span>
+      </a>
+      <a href="{{ url_for('sort_page') }}" class="nav-link {% if active_page == 'sort' %}active{% endif %}">
+        <span>Sort Comparison</span>
+        <span class="nav-tag">F3</span>
+      </a>
+      <a href="{{ url_for('matches_page') }}" class="nav-link {% if active_page == 'matches' %}active{% endif %}">
+        <span>Match Suggestions</span>
+        <span class="nav-tag">F4</span>
+      </a>
+      <a href="{{ url_for('claims_page') }}" class="nav-link {% if active_page == 'claims' %}active{% endif %}">
+        <span>Claim Queue</span>
+        <span class="nav-tag">F5</span>
+      </a>
+      <a href="{{ url_for('performance_page') }}" class="nav-link {% if active_page == 'performance' %}active{% endif %}">
+        <span>Performance</span>
+        <span class="nav-tag">F7</span>
+      </a>
+
+      <div class="sidebar-footer">
+        <div>Chanakya University · V Sem</div>
+        <div>B.Tech. DSA Mini-Project</div>
+        {% if is_reviewer %}
+          <span class="reviewer-pill on">Reviewer Unlocked</span>
+        {% else %}
+          <span class="reviewer-pill off">Public Demo Mode</span>
+        {% endif %}
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <button class="btn btn-secondary btn-sm mobile-toggle" onclick="toggleSidebar()" aria-label="Menu">☰</button>
+          <div>
+            <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+            <p class="topbar-sub">{% block page_subtitle %}DSA-based campus lost and found management{% endblock %}</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          {% block topbar_actions %}{% endblock %}
+        </div>
+      </header>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

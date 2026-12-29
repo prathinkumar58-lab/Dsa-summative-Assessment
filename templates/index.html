@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — CampusFind{% endblock %}
+{% block page_title %}CampusFind Overview{% endblock %}
+{% block page_subtitle %}Custom Linked List, Hash Tables, Sorting, FIFO Claim Queue &amp; LIFO Undo Stack{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('items_page') }}" class="btn btn-primary btn-sm">+ Report Item</a>
+  <a href="{{ url_for('performance_page') }}" class="btn btn-secondary btn-sm">Run Benchmarks</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-4" style="margin-bottom:20px;">
+  <div class="kpi-card">
+    <span class="kpi-label">Active Linked List Records</span>
+    <span class="kpi-value" style="color:var(--primary);">{{ stats.total_records }}</span>
+    <span class="kpi-hint">{{ stats.lost_count }} lost · {{ stats.found_count }} found</span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">Returned Items</span>
+    <span class="kpi-value" style="color:var(--success);">{{ stats.returned_count }}</span>
+    <span class="kpi-hint">{{ stats.active_found_count }} active found indexed</span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">Pending Claim Queue (FIFO)</span>
+    <span class="kpi-value" style="color:var(--warning);">{{ stats.pending_claims }}</span>
+    <span class="kpi-hint">O(1) enqueue / dequeue</span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">Undo Stack Depth (LIFO)</span>
+    <span class="kpi-value" style="color:var(--accent);">{{ stats.undo_stack_size }}</span>
+    <span class="kpi-hint">ID hash α={{ stats.id_load_factor }} · {{ stats.id_collisions }} collisions</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Functional Flow Architecture</h2>
+      <p class="card-sub">Every core module runs on from-scratch Python DSA code synchronized with SQLite</p>
+    </div>
+    <span class="badge badge-mono">7 Modules · F1–F7</span>
+  </div>
+  <div class="flow-diagram">
+    <div class="flow-row">
+      <a href="{{ url_for('items_page') }}" class="flow-box" style="color:inherit;text-decoration:none;">
+        <strong>Report Lost Item</strong>
+        <span>Name, category, last seen, date</span>
+      </a>
+      <a href="{{ url_for('items_page') }}" class="flow-box" style="color:inherit;text-decoration:none;">
+        <strong>Report Found Item</strong>
+        <span>Name, category, found location</span>
+      </a>
+    </div>
+    <div class="flow-down">↓</div>
+    <div class="flow-row">
+      <div class="flow-box engine">
+        <strong>CampusFind DSA Engine</strong>
+        <span>Linked List · Separate-Chaining Hash Tables · LIFO Stack · FIFO Queue</span>
+      </div>
+    </div>
+    <div class="flow-down">↓</div>
+    <div class="flow-row">
+      <a href="{{ url_for('search_page') }}" class="flow-box" style="color:inherit;text-decoration:none;">
+        <strong>Search &amp; Sort (F2 · F3)</strong>
+        <span>Linear Search, Hashing, Bubble &amp; Insertion Sort</span>
+      </a>
+      <a href="{{ url_for('matches_page') }}" class="flow-box" style="color:inherit;text-decoration:none;">
+        <strong>Match Suggestions (F4)</strong>
+        <span>Category Hash Index + Rule Scoring</span>
+      </a>
+      <a href="{{ url_for('claims_page') }}" class="flow-box" style="color:inherit;text-decoration:none;">
+        <strong>Claim Queue (F5)</strong>
+        <span>FIFO Reviewer Verification</span>
+      </a>
+    </div>
+    <div class="flow-down">↓</div>
+    <div class="flow-row">
+      <div class="flow-box done">
+        <strong>Verified Item Recovery</strong>
+        <span>Reviewer approval updates item status to returned</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Live Linked List Head Preview (F1)</h2>
+        <p class="card-sub">First {{ stats.linked_list_preview|length }} nodes traversed from <code>head → next</code></p>
+      </div>
+      <a href="{{ url_for('items_page') }}" class="btn btn-secondary btn-sm">Manage Items</a>
+    </div>
+    <div class="chain-strip">
+      {% for node in stats.linked_list_preview %}
+        <div class="ll-node {{ node.report_type }}">
+          <div class="ll-node-id">{{ node.id }}</div>
+          <div class="ll-node-name">{{ node.item_name }}</div>
+          <div class="small muted">{{ node.report_type|upper }}</div>
+        </div>
+        {% if not loop.last %}<span class="ll-arrow">→</span>{% endif %}
+      {% endfor %}
+      <span class="ll-arrow">→ …</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Hash Table Health Snapshot (F2 · F4)</h2>
+        <p class="card-sub">Polynomial rolling hash with separate chaining</p>
+      </div>
+      <a href="{{ url_for('search_page') }}" class="btn btn-secondary btn-sm">Inspect Buckets</a>
+    </div>
+    <div class="grid grid-2" style="gap:10px;">
+      <div class="metric-pill">
+        <div class="small muted">ID Hash Table</div>
+        <strong>{{ stats.id_collisions }} collisions</strong> (α = {{ stats.id_load_factor }})
+      </div>
+      <div class="metric-pill">
+        <div class="small muted">Name Hash Table</div>
+        <strong>{{ stats.name_collisions }} collisions</strong> (duplicates kept)
+      </div>
+      <div class="metric-pill">
+        <div class="small muted">Category Match Buckets</div>
+        <strong>{{ stats.category_buckets_used }} / 11 occupied</strong>
+      </div>
+      <div class="metric-pill">
+        <div class="small muted">Privacy &amp; Safety</div>
+        <strong>Synthetic non-PII demo</strong>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-0">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Module Quick Guide</h2>
+      <p class="card-sub">Navigate directly to test each rubric requirement</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Module</th><th>Feature</th><th>Data Structure / Algorithm</th><th>Open</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="badge badge-mono">F1</span></td><td>Report Lost &amp; Found Items</td><td>Singly Linked List (CRUD)</td><td><a href="{{ url_for('items_page') }}">Items →</a></td></tr>
+        <tr><td><span class="badge badge-mono">F2</span></td><td>Search Items &amp; Exact Lookup</td><td>Linear Search &amp; Hash Table (Chaining)</td><td><a href="{{ url_for('search_page') }}">Search →</a></td></tr>
+        <tr><td><span class="badge badge-mono">F3</span></td><td>Sort by Name or Date</td><td>Bubble Sort vs Insertion Sort</td><td><a href="{{ url_for('sort_page') }}">Sort →</a></td></tr>
+        <tr><td><span class="badge badge-mono">F4</span></td><td>Potential Match Suggestions</td><td>Category Hash Table + Rule Scoring</td><td><a href="{{ url_for('matches_page') }}">Matches →</a></td></tr>
+        <tr><td><span class="badge badge-mono">F5</span></td><td>Claim Requests &amp; Verification</td><td>FIFO Linked Queue (Reviewer Protected)</td><td><a href="{{ url_for('claims_page') }}">Claims →</a></td></tr>
+        <tr><td><span class="badge badge-mono">F6</span></td><td>Undo Deleted Records</td><td>LIFO Linked Stack + Index Rebuild</td><td><a href="{{ url_for('items_page') }}#undo">Undo →</a></td></tr>
+        <tr><td><span class="badge badge-mono">F7</span></td><td>Performance &amp; Complexity</td><td>Benchmarks on n = 50, 100, 500</td><td><a href="{{ url_for('performance_page') }}">Performance →</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

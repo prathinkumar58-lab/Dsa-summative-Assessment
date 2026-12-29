@@ -1,0 +1,289 @@
+{
+  "sizes": [
+    50,
+    100,
+    500
+  ],
+  "seed": 42,
+  "results": [
+    {
+      "size": 50,
+      "hash_capacity": 31,
+      "hash_build_ms": 0.1989,
+      "id_table_collisions": 40,
+      "id_table_load_factor": 1.613,
+      "name_table_collisions": 10,
+      "name_table_load_factor": 0.613,
+      "search": {
+        "linear_hit": {
+          "avg_us": 29.81,
+          "avg_ms": 0.02981,
+          "comparisons": 50,
+          "complexity": "O(n)"
+        },
+        "linear_miss": {
+          "avg_us": 28.91,
+          "avg_ms": 0.02891,
+          "comparisons": 50,
+          "complexity": "O(n)"
+        },
+        "hash_id_hit": {
+          "avg_us": 1.37,
+          "avg_ms": 0.00137,
+          "comparisons": 1,
+          "complexity": "O(1) avg"
+        },
+        "hash_id_miss": {
+          "avg_us": 1.34,
+          "avg_ms": 0.00134,
+          "comparisons": 5,
+          "complexity": "O(1) avg"
+        },
+        "hash_name_hit": {
+          "avg_us": 1.75,
+          "avg_ms": 0.00175,
+          "comparisons": 1,
+          "matches_found": 2,
+          "complexity": "O(1) avg"
+        }
+      },
+      "sort": {
+        "bubble_name": {
+          "avg_ms": 1.0404,
+          "comparisons": 1210,
+          "swaps": 573,
+          "complexity": "O(n\u00b2)"
+        },
+        "insertion_name": {
+          "avg_ms": 0.5978,
+          "comparisons": 617,
+          "shifts": 573,
+          "complexity": "O(n\u00b2)"
+        },
+        "bubble_date": {
+          "avg_ms": 0.5066,
+          "comparisons": 1215,
+          "swaps": 569,
+          "complexity": "O(n\u00b2)"
+        },
+        "insertion_date": {
+          "avg_ms": 0.2409,
+          "comparisons": 616,
+          "shifts": 569,
+          "complexity": "O(n\u00b2)"
+        }
+      }
+    },
+    {
+      "size": 100,
+      "hash_capacity": 61,
+      "hash_build_ms": 0.331,
+      "id_table_collisions": 72,
+      "id_table_load_factor": 1.639,
+      "name_table_collisions": 2,
+      "name_table_load_factor": 0.328,
+      "search": {
+        "linear_hit": {
+          "avg_us": 61.58,
+          "avg_ms": 0.06158,
+          "comparisons": 100,
+          "complexity": "O(n)"
+        },
+        "linear_miss": {
+          "avg_us": 59.91,
+          "avg_ms": 0.05991,
+          "comparisons": 100,
+          "complexity": "O(n)"
+        },
+        "hash_id_hit": {
+          "avg_us": 1.34,
+          "avg_ms": 0.00134,
+          "comparisons": 1,
+          "complexity": "O(1) avg"
+        },
+        "hash_id_miss": {
+          "avg_us": 1.1,
+          "avg_ms": 0.0011,
+          "comparisons": 0,
+          "complexity": "O(1) avg"
+        },
+        "hash_name_hit": {
+          "avg_us": 2.38,
+          "avg_ms": 0.00238,
+          "comparisons": 1,
+          "matches_found": 8,
+          "complexity": "O(1) avg"
+        }
+      },
+      "sort": {
+        "bubble_name": {
+          "avg_ms": 5.7943,
+          "comparisons": 4872,
+          "swaps": 2454,
+          "complexity": "O(n\u00b2)"
+        },
+        "insertion_name": {
+          "avg_ms": 2.2618,
+          "comparisons": 2548,
+          "shifts": 2454,
+          "complexity": "O(n\u00b2)"
+        },
+        "bubble_date": {
+          "avg_ms": 1.8986,
+          "comparisons": 4859,
+          "swaps": 2629,
+          "complexity": "O(n\u00b2)"
+        },
+        "insertion_date": {
+          "avg_ms": 1.1004,
+          "comparisons": 2726,
+          "shifts": 2629,
+          "complexity": "O(n\u00b2)"
+        }
+      }
+    },
+    {
+      "size": 500,
+      "hash_capacity": 307,
+      "hash_build_ms": 3.7253,
+      "id_table_collisions": 197,
+      "id_table_load_factor": 1.629,
+      "name_table_collisions": 1,
+      "name_table_load_factor": 0.065,
+      "search": {
+        "linear_hit": {
+          "avg_us": 315.82,
+          "avg_ms": 0.31582,
+          "comparisons": 500,
+          "complexity": "O(n)"
+        },
+        "linear_miss": {
+          "avg_us": 307.28,
+          "avg_ms": 0.30728,
+          "comparisons": 500,
+          "complexity": "O(n)"
+        },
+        "hash_id_hit": {
+          "avg_us": 1.45,
+          "avg_ms": 0.00145,
+          "comparisons": 1,
+          "complexity": "O(1) avg"
+        },
+        "hash_id_miss": {
+          "avg_us": 1.2,
+          "avg_ms": 0.0012,
+          "comparisons": 2,
+          "complexity": "O(1) avg"
+        },
+        "hash_name_hit": {
+          "avg_us": 4.77,
+          "avg_ms": 0.00477,
+          "comparisons": 1,
+          "matches_found": 33,
+          "complexity": "O(1) avg"
+        }
+      },
+      "sort": {
+        "bubble_name": {
+          "avg_ms": 112.9013,
+          "comparisons": 123804,
+          "swaps": 57853,
+          "complexity": "O(n\u00b2)"
+        },
+        "insertion_name": {
+          "avg_ms": 53.9387,
+          "comparisons": 58347,
+          "shifts": 57853,
+          "complexity": "O(n\u00b2)"
+        },
+        "bubble_date": {
+          "avg_ms": 51.6079,
+          "comparisons": 124084,
+          "swaps": 57838,
+          "complexity": "O(n\u00b2)"
+        },
+        "insertion_date": {
+          "avg_ms": 24.3162,
+          "comparisons": 58334,
+          "shifts": 57838,
+          "complexity": "O(n\u00b2)"
+        }
+      }
+    }
+  ],
+  "complexity_reference": [
+    {
+      "module": "F1",
+      "structure": "Singly Linked List",
+      "operation": "Insert (append w/ tail) / Find / Update / Delete",
+      "best_time": "O(1) append, O(1) head",
+      "avg_time": "O(1) append, O(n) search/edit/del",
+      "worst_time": "O(n) search/edit/del",
+      "space": "O(n)"
+    },
+    {
+      "module": "F2",
+      "structure": "Linear Search",
+      "operation": "Search by Name or Category",
+      "best_time": "O(1)",
+      "avg_time": "O(n)",
+      "worst_time": "O(n)",
+      "space": "O(1) auxiliary"
+    },
+    {
+      "module": "F2",
+      "structure": "Hash Table (Separate Chaining)",
+      "operation": "Exact Lookup (ID / Normalized Name)",
+      "best_time": "O(1)",
+      "avg_time": "O(1 + \u03b1)",
+      "worst_time": "O(n)",
+      "space": "O(m + n)"
+    },
+    {
+      "module": "F3",
+      "structure": "Bubble Sort (Early Exit)",
+      "operation": "Sort by Name or Date",
+      "best_time": "O(n)",
+      "avg_time": "O(n\u00b2)",
+      "worst_time": "O(n\u00b2)",
+      "space": "O(1) auxiliary"
+    },
+    {
+      "module": "F3",
+      "structure": "Insertion Sort",
+      "operation": "Sort by Name or Date",
+      "best_time": "O(n)",
+      "avg_time": "O(n\u00b2)",
+      "worst_time": "O(n\u00b2)",
+      "space": "O(1) auxiliary"
+    },
+    {
+      "module": "F4",
+      "structure": "Category Hash Table + Rules",
+      "operation": "Find Potential Matches",
+      "best_time": "O(1)",
+      "avg_time": "O(1 + k)",
+      "worst_time": "O(n)",
+      "space": "O(m + f)"
+    },
+    {
+      "module": "F5",
+      "structure": "FIFO Queue (Linked Nodes)",
+      "operation": "Enqueue / Dequeue / Peek",
+      "best_time": "O(1)",
+      "avg_time": "O(1)",
+      "worst_time": "O(1)",
+      "space": "O(n)"
+    },
+    {
+      "module": "F6",
+      "structure": "LIFO Stack (Linked Nodes)",
+      "operation": "Push / Pop / Peek (Undo Delete)",
+      "best_time": "O(1)",
+      "avg_time": "O(1)",
+      "worst_time": "O(1)",
+      "space": "O(n)"
+    }
+  ],
+  "generated_at": "2026-12-29 09:43:43"
+}

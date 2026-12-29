@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Performance Comparison — CampusFind{% endblock %}
+{% block page_title %}F7: Performance &amp; Complexity Comparison{% endblock %}
+{% block page_subtitle %}Measured execution time, comparisons, and collisions on n = 50, 100, and 500 synthetic records{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-primary btn-sm" id="rerun-btn" onclick="rerunBenchmarks()">↻ Re-run Benchmarks</button>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Search Runtime: Linear vs Hash Table</h2>
+        <p class="card-sub">Average lookup time (µs) across n = 50, 100, 500</p>
+      </div>
+      <span class="badge badge-mono">O(n) vs O(1) avg</span>
+    </div>
+    <canvas id="search-time-chart" class="chart-canvas"></canvas>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Search Comparisons: Hit vs Miss</h2>
+        <p class="card-sub">Linear search scales with n; Hash lookup stays near 1 probe</p>
+      </div>
+    </div>
+    <canvas id="search-cmp-chart" class="chart-canvas"></canvas>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Sort Runtime: Bubble vs Insertion (Name)</h2>
+        <p class="card-sub">Average runtime (ms) — both scale quadratically O(n²)</p>
+      </div>
+      <span class="badge badge-mono">O(n²)</span>
+    </div>
+    <canvas id="sort-time-chart" class="chart-canvas"></canvas>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Sort Comparisons: Bubble vs Insertion (Name)</h2>
+        <p class="card-sub">Insertion sort typically needs far fewer comparisons than Bubble sort</p>
+      </div>
+    </div>
+    <canvas id="sort-cmp-chart" class="chart-canvas"></canvas>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Measured Search &amp; Hash Metrics (n = 50, 100, 500)</h2>
+      <p class="card-sub">Averaged over 50 lookups per input size · Seed: <span class="mono" id="bench-seed">{{ bench.seed }}</span></p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>n</th><th>Hash Cap (m)</th><th>ID Collisions</th><th>Load α</th>
+          <th>Linear Hit (µs / cmp)</th><th>Linear Miss (µs / cmp)</th>
+          <th>Hash ID Hit (µs / cmp)</th><th>Hash Name Hit (µs / matches)</th>
+        </tr>
+      </thead>
+      <tbody id="search-bench-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Measured Sorting Metrics (n = 50, 100, 500)</h2>
+      <p class="card-sub">Executed on identical deterministic random synthetic records</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>n</th>
+          <th>Bubble (Name) ms</th><th>Bubble Cmp / Swaps</th>
+          <th>Insertion (Name) ms</th><th>Insertion Cmp / Shifts</th>
+          <th>Bubble (Date) ms</th><th>Insertion (Date) ms</th>
+        </tr>
+      </thead>
+      <tbody id="sort-bench-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-0">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Theoretical Time &amp; Space Complexity Reference</h2>
+      <p class="card-sub">All modules F1–F6 implemented from scratch in Python</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Module</th><th>Data Structure / Algorithm</th><th>Operation</th><th>Best</th><th>Average</th><th>Worst</th><th>Space</th></tr>
+      </thead>
+      <tbody>
+        {% for row in complexity_reference %}
+          <tr>
+            <td><span class="badge badge-mono">{{ row.module }}</span></td>
+            <td><strong>{{ row.structure }}</strong></td>
+            <td>{{ row.operation }}</td>
+            <td class="mono">{{ row.best_time }}</td>
+            <td class="mono">{{ row.avg_time }}</td>
+            <td class="mono">{{ row.worst_time }}</td>
+            <td class="mono">{{ row.space }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let BENCH = {{ bench | tojson }};
+
+function renderBenchmarks(data) {
+  const rows = data.results;
+  const labels = rows.map(r => `n = ${r.size}`);
+  document.getElementById("bench-seed").textContent = data.seed;
+
+  drawGroupedBarChart("search-time-chart", labels, [
+    { name: "Linear Miss", color: "#dc2626", values: rows.map(r => r.search.linear_miss.avg_us) },
+    { name: "Linear Hit", color: "#f59e0b", values: rows.map(r => r.search.linear_hit.avg_us) },
+    { name: "Hash ID Hit", color: "#059669", values: rows.map(r => r.search.hash_id_hit.avg_us) },
+  ], "µs");
+
+  drawGroupedBarChart("search-cmp-chart", labels, [
+    { name: "Linear Miss", color: "#dc2626", values: rows.map(r => r.search.linear_miss.comparisons) },
+    { name: "Hash ID Hit", color: "#059669", values: rows.map(r => r.search.hash_id_hit.comparisons) },
+    { name: "Hash ID Miss", color: "#4338ca", values: rows.map(r => r.search.hash_id_miss.comparisons) },
+  ]);
+
+  drawGroupedBarChart("sort-time-chart", labels, [
+    { name: "Bubble Sort", color: "#4338ca", values: rows.map(r => r.sort.bubble_name.avg_ms) },
+    { name: "Insertion Sort", color: "#059669", values: rows.map(r => r.sort.insertion_name.avg_ms) },
+  ], "ms");
+
+  drawGroupedBarChart("sort-cmp-chart", labels, [
+    { name: "Bubble Sort", color: "#4338ca", values: rows.map(r => r.sort.bubble_name.comparisons) },
+    { name: "Insertion Sort", color: "#059669", values: rows.map(r => r.sort.insertion_name.comparisons) },
+  ]);
+
+  document.getElementById("search-bench-tbody").innerHTML = rows.map(r => `
+    <tr>
+      <td class="mono"><strong>${r.size}</strong></td>
+      <td class="mono">${r.hash_capacity}</td>
+      <td class="mono">${r.id_table_collisions}</td>
+      <td class="mono">${r.id_table_load_factor}</td>
+      <td class="mono">${r.search.linear_hit.avg_us} / ${r.search.linear_hit.comparisons}</td>
+      <td class="mono">${r.search.linear_miss.avg_us} / ${r.search.linear_miss.comparisons}</td>
+      <td class="mono">${r.search.hash_id_hit.avg_us} / ${r.search.hash_id_hit.comparisons}</td>
+      <td class="mono">${r.search.hash_name_hit.avg_us} / ${r.search.hash_name_hit.matches_found} dup</td>
+    </tr>
+  `).join("");
+
+  document.getElementById("sort-bench-tbody").innerHTML = rows.map(r => `
+    <tr>
+      <td class="mono"><strong>${r.size}</strong></td>
+      <td class="mono">${r.sort.bubble_name.avg_ms}</td>
+      <td class="mono">${r.sort.bubble_name.comparisons.toLocaleString()} / ${r.sort.bubble_name.swaps.toLocaleString()}</td>
+      <td class="mono">${r.sort.insertion_name.avg_ms}</td>
+      <td class="mono">${r.sort.insertion_name.comparisons.toLocaleString()} / ${r.sort.insertion_name.shifts.toLocaleString()}</td>
+      <td class="mono">${r.sort.bubble_date.avg_ms}</td>
+      <td class="mono">${r.sort.insertion_date.avg_ms}</td>
+    </tr>
+  `).join("");
+}
+
+async function rerunBenchmarks() {
+  const btn = document.getElementById("rerun-btn");
+  btn.disabled = true;
+  btn.textContent = "Running…";
+  const res = await apiFetch("/api/benchmarks?seed=42");
+  btn.disabled = false;
+  btn.textContent = "↻ Re-run Benchmarks";
+  if (res.ok) {
+    BENCH = res.data.benchmarks;
+    renderBenchmarks(BENCH);
+    showToast("Live benchmarks completed for n = 50, 100, and 500.", "success");
+  } else {
+    showToast("Benchmark failed.", "error");
+  }
+}
+
+renderBenchmarks(BENCH);
+window.addEventListener("resize", () => renderBenchmarks(BENCH));
+</script>
+{% endblock %}

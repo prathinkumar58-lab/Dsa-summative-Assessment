@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Search &amp; Hashing — CampusFind{% endblock %}
+{% block page_title %}F2: Linear Search &amp; Hash Table Lookup{% endblock %}
+{% block page_subtitle %}Compare O(n) linear search with O(1) average separate-chaining hash lookups{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Linear Search</h2>
+        <p class="card-sub">Sequential scan by item name or category — <code>O(n)</code></p>
+      </div>
+      <span class="badge badge-mono">Substring Match</span>
+    </div>
+    <form onsubmit="runLinearSearch(event)">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="lin-query">Search Query</label>
+          <input id="lin-query" class="input" placeholder="e.g., Water Bottle or Electronics" value="Water Bottle">
+        </div>
+        <div class="form-group">
+          <label for="lin-field">Search Field</label>
+          <select id="lin-field">
+            <option value="all">Name or Category</option>
+            <option value="name" selected>Item Name</option>
+            <option value="category">Category</option>
+          </select>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button type="submit" class="btn btn-primary btn-sm">Run Linear Search</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('lin-query').value='NonExistent Drone'; runLinearSearch();">Test Miss</button>
+      </div>
+    </form>
+    <div id="lin-result" class="mt-12"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Hash Table Exact Lookup</h2>
+        <p class="card-sub">Separate chaining w/ polynomial rolling hash — <code>O(1) avg</code></p>
+      </div>
+      <span class="badge badge-mono">Duplicates &amp; Collisions</span>
+    </div>
+    <form onsubmit="runHashLookup(event)">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="hash-query">Exact Key</label>
+          <input id="hash-query" class="input" placeholder="e.g., CF-1002 or Black Water Bottle" value="black water bottle">
+        </div>
+        <div class="form-group">
+          <label for="hash-mode">Index Table</label>
+          <select id="hash-mode">
+            <option value="hash_name" selected>Normalized Name Table</option>
+            <option value="hash_id">Item ID Table</option>
+          </select>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button type="submit" class="btn btn-primary btn-sm">Run Hash Lookup</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('hash-mode').value='hash_id'; document.getElementById('hash-query').value='CF-1042'; runHashLookup();">Lookup CF-1042</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('hash-mode').value='hash_id'; document.getElementById('hash-query').value='CF-9999'; runHashLookup();">Test Missing Key</button>
+      </div>
+    </form>
+    <div id="hash-result" class="mt-12"></div>
+  </div>
+</div>
+
+<div class="card mb-0">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Hash Table Bucket &amp; Collision Visualizer</h2>
+      <p class="card-sub">Amber buckets highlight real hash collisions resolved via linked-list chaining</p>
+    </div>
+    <div class="tabs mb-0" style="border:0;">
+      <button class="tab-btn active" onclick="switchTable('id_table', this)">ID Table ({{ hash_stats.id_table.collision_count }} collisions)</button>
+      <button class="tab-btn" onclick="switchTable('name_table', this)">Name Table ({{ hash_stats.name_table.collision_count }} collisions)</button>
+      <button class="tab-btn" onclick="switchTable('category_table', this)">Category Match Table ({{ hash_stats.category_table.collision_count }} collisions)</button>
+    </div>
+  </div>
+  <div class="metric-row" id="bucket-metrics"></div>
+  <div class="bucket-grid" id="bucket-grid"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const HASH_STATS = {{ hash_stats | tojson }};
+
+function renderSearchResult(targetId, res) {
+  const el = document.getElementById(targetId);
+  const badge = res.found
+    ? `<span class="badge badge-found">FOUND · ${res.count} record(s)</span>`
+    : `<span class="badge badge-lost">NOT FOUND (0 matches)</span>`;
+  const bucketPill = (res.bucket_index !== undefined)
+    ? `<span class="metric-pill">Bucket: <strong>#${res.bucket_index}</strong></span>`
+    : "";
+  const chainPill = (res.chain_traversed !== undefined)
+    ? `<span class="metric-pill">Chain probed: <strong>${res.chain_traversed}</strong></span>`
+    : "";
+
+  let rowsHtml = "";
+  if (res.results && res.results.length) {
+    rowsHtml = `
+      <div class="table-wrap mt-12">
+        <table>
+          <thead><tr><th>ID</th><th>Item Name</th><th>Category</th><th>Location</th><th>Type</th></tr></thead>
+          <tbody>
+            ${res.results.map(it => `
+              <tr>
+                <td class="mono">${escapeHtml(it.id)}</td>
+                <td><strong>${escapeHtml(it.item_name)}</strong></td>
+                <td>${escapeHtml(it.category)}</td>
+                <td>${escapeHtml(it.location)}</td>
+                <td><span class="badge badge-${it.report_type}">${it.report_type.toUpperCase()}</span></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else {
+    rowsHtml = `<div class="empty-state mt-12">No matching records for <code>${escapeHtml(res.query)}</code>. Missing key handled cleanly.</div>`;
+  }
+
+  el.innerHTML = `
+    <div class="metric-row">
+      ${badge}
+      <span class="metric-pill">Comparisons: <strong>${res.comparisons}</strong></span>
+      <span class="metric-pill">Time: <strong>${res.elapsed_us} µs</strong></span>
+      ${bucketPill}
+      ${chainPill}
+      <span class="metric-pill">Complexity: <strong>${escapeHtml(res.time_complexity)}</strong></span>
+    </div>
+    ${rowsHtml}
+  `;
+}
+
+async function runLinearSearch(e) {
+  if (e) e.preventDefault();
+  const q = document.getElementById("lin-query").value.trim();
+  const field = document.getElementById("lin-field").value;
+  const res = await apiFetch(`/api/search?mode=linear&q=${encodeURIComponent(q)}&field=${encodeURIComponent(field)}`);
+  if (res.ok) renderSearchResult("lin-result", res.data.result);
+}
+
+async function runHashLookup(e) {
+  if (e) e.preventDefault();
+  const q = document.getElementById("hash-query").value.trim();
+  const mode = document.getElementById("hash-mode").value;
+  const res = await apiFetch(`/api/search?mode=${encodeURIComponent(mode)}&q=${encodeURIComponent(q)}`);
+  if (res.ok) renderSearchResult("hash-result", res.data.result);
+}
+
+function renderBuckets(tableKey) {
+  const stats = HASH_STATS[tableKey];
+  document.getElementById("bucket-metrics").innerHTML = `
+    <span class="metric-pill">Capacity (m): <strong>${stats.capacity}</strong></span>
+    <span class="metric-pill">Unique Keys: <strong>${stats.num_keys}</strong></span>
+    <span class="metric-pill">Total Values: <strong>${stats.num_values}</strong></span>
+    <span class="metric-pill">Load Factor (α): <strong>${stats.load_factor}</strong></span>
+    <span class="metric-pill">Collisions: <strong>${stats.collision_count}</strong></span>
+    <span class="metric-pill">Max Chain Len: <strong>${stats.max_chain_length}</strong></span>
+  `;
+
+  document.getElementById("bucket-grid").innerHTML = stats.buckets.map(b => {
+    const cls = b.collision ? "collision" : (b.chain_length > 0 ? "occupied" : "");
+    const keysText = b.keys.length
+      ? b.keys.map(k => `${escapeHtml(k.key)}${k.count > 1 ? ' ×' + k.count : ''}`).join(" → ")
+      : "empty";
+    return `
+      <div class="bucket-cell ${cls}">
+        <div class="bucket-idx">[${b.bucket}] ${b.collision ? '⚠ chain(' + b.chain_length + ')' : ''}</div>
+        <div class="bucket-keys">${keysText}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function switchTable(key, btn) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderBuckets(key);
+}
+
+renderBuckets("id_table");
+runLinearSearch();
+runHashLookup();
+</script>
+{% endblock %}

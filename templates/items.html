@@ -1,0 +1,360 @@
+{% extends "base.html" %}
+{% block title %}Items &amp; Undo Stack — CampusFind{% endblock %}
+{% block page_title %}F1 &amp; F6: Item Records &amp; Undo Stack{% endblock %}
+{% block page_subtitle %}Singly Linked List for active CRUD · LIFO Stack for undoing deletions{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-warning btn-sm" id="undo-btn" onclick="undoLastDelete()">
+    ↩ Undo Last Delete (<span id="undo-count-top">{{ undo_items|length }}</span>)
+  </button>
+  <button class="btn btn-primary btn-sm" onclick="openAddModal()">+ Report Item</button>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Linked List Chain Preview (Head → Tail)</h2>
+      <p class="card-sub">Showing first 8 nodes out of <strong id="total-count">{{ items|length }}</strong> active records in <code>ItemLinkedList</code></p>
+    </div>
+    <span class="badge badge-mono">append: O(1) · search/edit/del: O(n)</span>
+  </div>
+  <div class="chain-strip" id="ll-preview-strip">
+    {% for node in ll_preview %}
+      <div class="ll-node {{ node.report_type }}">
+        <div class="ll-node-id">{{ node.id }}</div>
+        <div class="ll-node-name">{{ node.item_name }}</div>
+        <div class="small muted">next → {{ node.next_id or 'None' }}</div>
+      </div>
+      {% if not loop.last %}<span class="ll-arrow">→</span>{% endif %}
+    {% endfor %}
+    <span class="ll-arrow">→ …</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Active Records</h2>
+      <p class="card-sub">Add, view, edit, or delete records. Deleting pushes a snapshot onto the LIFO Undo Stack.</p>
+    </div>
+    <div class="toolbar">
+      <input type="text" id="filter-text" class="input" style="width:200px;" placeholder="Filter table..." oninput="renderItemsTable()">
+      <select id="filter-type" class="input" style="width:130px;" onchange="renderItemsTable()">
+        <option value="">All types</option>
+        <option value="lost">Lost</option>
+        <option value="found">Found</option>
+      </select>
+      <select id="filter-status" class="input" style="width:130px;" onchange="renderItemsTable()">
+        <option value="">All status</option>
+        <option value="active">Active</option>
+        <option value="returned">Returned</option>
+      </select>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th><th>Item Name</th><th>Category</th><th>Location</th>
+          <th>Date</th><th>Type</th><th>Status</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="items-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-0" id="undo">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">F6: Recently Deleted Undo Stack (LIFO)</h2>
+      <p class="card-sub">Most recent deletion sits at <strong>TOP</strong> and is restored first, updating all hash indexes.</p>
+    </div>
+    <button class="btn btn-warning btn-sm" onclick="undoLastDelete()">↩ Pop &amp; Restore Top</button>
+  </div>
+  <div id="undo-stack-container"></div>
+</div>
+
+<!-- Add / Edit Modal -->
+<div class="modal-backdrop" id="item-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="card-title" id="modal-title">Report Lost / Found Item</h3>
+      <button class="modal-close" onclick="closeModal('item-modal')">×</button>
+    </div>
+    <form id="item-form" onsubmit="submitItemForm(event)">
+      <input type="hidden" id="edit-id">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="f-name">Item Name *</label>
+          <input id="f-name" class="input" required placeholder="e.g., Black Water Bottle">
+        </div>
+        <div class="form-group">
+          <label for="f-category">Category *</label>
+          <select id="f-category" required>
+            {% for cat in categories %}
+              <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="f-type">Report Type *</label>
+          <select id="f-type" required>
+            <option value="lost">Lost Item</option>
+            <option value="found">Found Item</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="f-date">Date *</label>
+          <input id="f-date" type="date" class="input" required value="{{ today }}">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="f-location">Campus Location *</label>
+          <input id="f-location" class="input" list="location-list" required placeholder="Central Library">
+          <datalist id="location-list">
+            {% for loc in locations %}<option value="{{ loc }}"></option>{% endfor %}
+          </datalist>
+        </div>
+        <div class="form-group">
+          <label for="f-alias">Reporter Alias (no real PII)</label>
+          <input id="f-alias" class="input" placeholder="e.g., Student-CSE">
+        </div>
+      </div>
+      <div class="form-group" id="status-group" style="display:none;">
+        <label for="f-status">Status</label>
+        <select id="f-status">
+          <option value="active">active</option>
+          <option value="returned">returned</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="f-desc">Description</label>
+        <textarea id="f-desc" placeholder="Color, brand, stickers, unique marks (avoid personal IDs or phone numbers)"></textarea>
+      </div>
+      <div class="toolbar" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('item-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="save-item-btn">Save Record</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- View Details Modal -->
+<div class="modal-backdrop" id="view-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="card-title" id="view-title">Item Details</h3>
+      <button class="modal-close" onclick="closeModal('view-modal')">×</button>
+    </div>
+    <div id="view-body"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ALL_ITEMS = {{ items | tojson }};
+let UNDO_STACK = {{ undo_items | tojson }};
+
+function renderItemsTable() {
+  const q = document.getElementById("filter-text").value.trim().toLowerCase();
+  const typeF = document.getElementById("filter-type").value;
+  const statusF = document.getElementById("filter-status").value;
+
+  const filtered = ALL_ITEMS.filter(it => {
+    if (typeF && it.report_type !== typeF) return false;
+    if (statusF && it.status !== statusF) return false;
+    if (q) {
+      const hay = `${it.id} ${it.item_name} ${it.category} ${it.location} ${it.description}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const tbody = document.getElementById("items-tbody");
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No records match your current filter.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(it => `
+    <tr>
+      <td class="mono"><strong>${escapeHtml(it.id)}</strong></td>
+      <td><strong>${escapeHtml(it.item_name)}</strong></td>
+      <td>${escapeHtml(it.category)}</td>
+      <td>${escapeHtml(it.location)}</td>
+      <td class="mono">${escapeHtml(it.date)}</td>
+      <td><span class="badge badge-${it.report_type}">${it.report_type.toUpperCase()}</span></td>
+      <td><span class="badge badge-${it.status}">${it.status}</span></td>
+      <td style="white-space:nowrap;">
+        <button class="btn btn-secondary btn-sm" onclick="viewItem('${escapeHtml(it.id)}')">View</button>
+        ${it.report_type === 'lost' ? `<a class="btn btn-secondary btn-sm" href="/matches?item_id=${encodeURIComponent(it.id)}">Match</a>` : ''}
+        <button class="btn btn-secondary btn-sm" onclick="openEditModal('${escapeHtml(it.id)}')">Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteItem('${escapeHtml(it.id)}')">Delete</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function renderUndoStack() {
+  document.getElementById("undo-count-top").textContent = UNDO_STACK.length;
+  const el = document.getElementById("undo-stack-container");
+  if (!UNDO_STACK.length) {
+    el.innerHTML = `<div class="empty-state"><strong>Undo stack is empty.</strong><div class="small muted">Delete any item above to test LIFO push &amp; pop recovery.</div></div>`;
+    return;
+  }
+  el.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Stack Pos</th><th>ID</th><th>Item Name</th><th>Category</th><th>Type</th><th>Deleted At</th></tr></thead>
+        <tbody>
+          ${UNDO_STACK.map(it => `
+            <tr>
+              <td><span class="badge ${it.stack_position === 1 ? 'badge-pending' : 'badge-mono'}">${it.stack_position === 1 ? 'TOP (#1)' : '#' + it.stack_position}</span></td>
+              <td class="mono">${escapeHtml(it.id)}</td>
+              <td><strong>${escapeHtml(it.item_name)}</strong></td>
+              <td>${escapeHtml(it.category)}</td>
+              <td><span class="badge badge-${it.report_type}">${it.report_type.toUpperCase()}</span></td>
+              <td class="mono">${escapeHtml(it.deleted_at || '')}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderPreview(preview) {
+  document.getElementById("total-count").textContent = ALL_ITEMS.length;
+  const strip = document.getElementById("ll-preview-strip");
+  if (!preview || !preview.length) {
+    strip.innerHTML = `<span class="muted">Linked list is empty (head → None)</span>`;
+    return;
+  }
+  strip.innerHTML = preview.map((node, i) => `
+    <div class="ll-node ${node.report_type}">
+      <div class="ll-node-id">${escapeHtml(node.id)}</div>
+      <div class="ll-node-name">${escapeHtml(node.item_name)}</div>
+      <div class="small muted">next → ${escapeHtml(node.next_id || 'None')}</div>
+    </div>
+    ${i < preview.length - 1 ? '<span class="ll-arrow">→</span>' : ''}
+  `).join("") + '<span class="ll-arrow">→ …</span>';
+}
+
+async function refreshAll() {
+  const [itemsRes, undoRes] = await Promise.all([apiFetch("/api/items"), apiFetch("/api/undo")]);
+  if (itemsRes.ok) {
+    ALL_ITEMS = itemsRes.data.items;
+    renderItemsTable();
+    renderPreview(itemsRes.data.linked_list_preview);
+  }
+  if (undoRes.ok) {
+    UNDO_STACK = undoRes.data.items;
+    renderUndoStack();
+  }
+}
+
+function openAddModal() {
+  document.getElementById("modal-title").textContent = "Report Lost / Found Item";
+  document.getElementById("edit-id").value = "";
+  document.getElementById("item-form").reset();
+  document.getElementById("f-date").value = "{{ today }}";
+  document.getElementById("status-group").style.display = "none";
+  openModal("item-modal");
+}
+
+function openEditModal(id) {
+  const it = ALL_ITEMS.find(x => x.id === id);
+  if (!it) return;
+  document.getElementById("modal-title").textContent = `Edit ${it.id}`;
+  document.getElementById("edit-id").value = it.id;
+  document.getElementById("f-name").value = it.item_name;
+  document.getElementById("f-category").value = it.category;
+  document.getElementById("f-type").value = it.report_type;
+  document.getElementById("f-date").value = it.date;
+  document.getElementById("f-location").value = it.location;
+  document.getElementById("f-alias").value = it.reporter_alias || "";
+  document.getElementById("f-status").value = it.status;
+  document.getElementById("f-desc").value = it.description || "";
+  document.getElementById("status-group").style.display = "flex";
+  openModal("item-modal");
+}
+
+async function viewItem(id) {
+  const res = await apiFetch(`/api/items/${encodeURIComponent(id)}`);
+  if (!res.ok) return showToast(res.data.error || "Lookup failed", "error");
+  const it = res.data.item;
+  document.getElementById("view-title").textContent = `${it.id} — ${it.item_name}`;
+  document.getElementById("view-body").innerHTML = `
+    <div class="metric-row">
+      <span class="badge badge-${it.report_type}">${it.report_type.toUpperCase()}</span>
+      <span class="badge badge-${it.status}">${it.status}</span>
+      <span class="badge badge-mono">Linked list comparisons: ${res.data.linked_list_comparisons}</span>
+    </div>
+    <table>
+      <tr><th>Category</th><td>${escapeHtml(it.category)}</td></tr>
+      <tr><th>Location</th><td>${escapeHtml(it.location)}</td></tr>
+      <tr><th>Date</th><td class="mono">${escapeHtml(it.date)}</td></tr>
+      <tr><th>Reporter Alias</th><td>${escapeHtml(it.reporter_alias)}</td></tr>
+      <tr><th>Description</th><td>${escapeHtml(it.description || '—')}</td></tr>
+      <tr><th>Created At</th><td class="mono">${escapeHtml(it.created_at || '—')}</td></tr>
+    </table>
+    <div class="toolbar mt-12" style="justify-content:flex-end;">
+      ${it.report_type === 'lost' ? `<a href="/matches?item_id=${encodeURIComponent(it.id)}" class="btn btn-primary btn-sm">Find Potential Matches</a>` : ''}
+      ${it.report_type === 'found' && it.status === 'active' ? `<a href="/claims?item_id=${encodeURIComponent(it.id)}" class="btn btn-success btn-sm">Submit Claim</a>` : ''}
+    </div>
+  `;
+  openModal("view-modal");
+}
+
+async function submitItemForm(e) {
+  e.preventDefault();
+  const editId = document.getElementById("edit-id").value;
+  const payload = {
+    item_name: document.getElementById("f-name").value.trim(),
+    category: document.getElementById("f-category").value,
+    report_type: document.getElementById("f-type").value,
+    date: document.getElementById("f-date").value,
+    location: document.getElementById("f-location").value.trim(),
+    reporter_alias: document.getElementById("f-alias").value.trim() || "Campus User",
+    description: document.getElementById("f-desc").value.trim(),
+  };
+  if (editId) payload.status = document.getElementById("f-status").value;
+
+  const url = editId ? `/api/items/${encodeURIComponent(editId)}` : "/api/items";
+  const method = editId ? "PUT" : "POST";
+  const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
+  if (!res.ok) return showToast(res.data.error || "Could not save item", "error");
+
+  closeModal("item-modal");
+  showToast(res.data.message, "success");
+  if (!editId && res.data.suggested_matches && res.data.suggested_matches.match_count > 0) {
+    showToast(`Found ${res.data.suggested_matches.match_count} potential match suggestion(s) for ${res.data.item.id}!`, "info");
+  }
+  await refreshAll();
+}
+
+async function deleteItem(id) {
+  const res = await apiFetch(`/api/items/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) return showToast(res.data.error || "Delete failed", "error");
+  showToast(res.data.message, "warning");
+  await refreshAll();
+}
+
+async function undoLastDelete() {
+  const res = await apiFetch("/api/undo", { method: "POST" });
+  if (!res.data.ok) {
+    return showToast(res.data.error || "Undo stack is empty", "warning");
+  }
+  showToast(res.data.message, "success");
+  await refreshAll();
+}
+
+renderItemsTable();
+renderUndoStack();
+</script>
+{% endblock %}

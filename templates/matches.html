@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Match Suggestions — CampusFind{% endblock %}
+{% block page_title %}F4: Potential Match Suggestions{% endblock %}
+{% block page_subtitle %}Category Hash Table lookup + transparent rule-based similarity scoring{% endblock %}
+
+{% block content %}
+<div class="alert alert-warning">
+  <strong>Important Disclaimer:</strong> A match suggestion is <strong>NOT proof of ownership</strong>.
+  Candidates are automatically scored using category, name similarity, location, date proximity, and description overlap.
+  A campus reviewer must verify every claim privately before returning an item.
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <div style="flex:1;min-width:260px;">
+      <label class="small muted" for="lost-select">Select a Lost Item</label>
+      <select id="lost-select" class="input" onchange="loadMatches()">
+        {% for item in lost_items %}
+          <option value="{{ item.id }}" {% if item.id == selected_id %}selected{% endif %}>
+            {{ item.id }} — {{ item.item_name }} ({{ item.category }} · {{ item.location }} · {{ item.date }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="align-self:flex-end;">
+      <button class="btn btn-secondary" onclick="testNoMatch()">Test No-Match Case (CF-1058)</button>
+    </div>
+  </div>
+</div>
+
+<div id="match-output"></div>
+
+<div class="card mb-0">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Category Hash Index (Found Items Only)</h2>
+      <p class="card-sub">Capacity {{ cat_stats.capacity }} · {{ cat_stats.occupied_buckets }} occupied buckets · {{ cat_stats.num_values }} active found items indexed</p>
+    </div>
+    <span class="badge badge-mono">O(1) avg bucket lookup</span>
+  </div>
+  <div class="bucket-grid">
+    {% for b in cat_stats.buckets %}
+      <div class="bucket-cell {% if b.collision %}collision{% elif b.chain_length > 0 %}occupied{% endif %}">
+        <div class="bucket-idx">[{{ b.bucket }}] {% if b.collision %}⚠ chain({{ b.chain_length }}){% endif %}</div>
+        <div class="bucket-keys">
+          {% if b['keys'] %}
+            {% for k in b['keys'] %}{{ k.key }} ({{ k.count }}){% if not loop.last %} → {% endif %}{% endfor %}
+          {% else %}empty{% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const INITIAL_MATCH = {{ match_result | tojson }};
+
+function renderMatches(res) {
+  const el = document.getElementById("match-output");
+  if (!res) {
+    el.innerHTML = `<div class="card"><div class="empty-state">Select a lost item above to search for potential matches.</div></div>`;
+    return;
+  }
+  const lost = res.lost_item;
+  const headerHtml = `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Query: ${escapeHtml(lost.id)} — ${escapeHtml(lost.item_name)}</h2>
+          <p class="card-sub">${escapeHtml(lost.category)} · Last seen at ${escapeHtml(lost.location)} on ${escapeHtml(lost.date)}</p>
+        </div>
+        <span class="badge badge-lost">LOST</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-pill">Category Bucket: <strong>#${res.category_bucket_index}</strong></span>
+        <span class="metric-pill">Hash Probes: <strong>${res.bucket_comparisons}</strong></span>
+        <span class="metric-pill">Candidates Scanned: <strong>${res.candidates_scanned}</strong></span>
+        <span class="metric-pill">Matches Found: <strong>${res.match_count}</strong></span>
+        <span class="metric-pill">Lookup Time: <strong>${res.elapsed_us} µs</strong></span>
+      </div>
+      <p class="small muted mb-0">${escapeHtml(lost.description || '')}</p>
+    </div>
+  `;
+
+  if (!res.matches || !res.matches.length) {
+    el.innerHTML = headerHtml + `
+      <div class="card">
+        <div class="empty-state">
+          <strong>No potential matches found (no-match case).</strong>
+          <div class="small muted mt-12">Either no active found items exist in bucket <code>${escapeHtml(lost.category)}</code> or none met the similarity rule threshold.</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const cardsHtml = res.matches.map(m => `
+    <div class="match-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div>
+          <span class="badge badge-found">FOUND</span>
+          <strong style="margin-left:6px;font-size:15px;">${escapeHtml(m.item.id)} — ${escapeHtml(m.item.item_name)}</strong>
+          <div class="small muted">${escapeHtml(m.item.location)} · Found on ${escapeHtml(m.item.date)}</div>
+        </div>
+        <div style="text-align:right;min-width:120px;">
+          <strong style="font-size:18px;color:var(--primary);">${m.score}%</strong>
+          <div class="small muted">rule score</div>
+        </div>
+      </div>
+      <div class="score-bar-track"><div class="score-bar-fill" style="width:${m.score}%;"></div></div>
+      <div class="small">${escapeHtml(m.item.description || '')}</div>
+      <div class="reason-tags">
+        ${m.reasons.map(r => `<span class="reason-tag">✓ ${escapeHtml(r)}</span>`).join("")}
+      </div>
+      <div class="toolbar" style="justify-content:space-between;margin-top:4px;">
+        <span class="small muted">Suggestion only — not proof of ownership</span>
+        <a href="/claims?item_id=${encodeURIComponent(m.item.id)}" class="btn btn-success btn-sm">Submit Claim for ${escapeHtml(m.item.id)}</a>
+      </div>
+    </div>
+  `).join("");
+
+  el.innerHTML = headerHtml + cardsHtml;
+}
+
+async function loadMatches() {
+  const id = document.getElementById("lost-select").value;
+  if (!id) return;
+  const res = await apiFetch(`/api/matches/${encodeURIComponent(id)}`);
+  if (res.ok) renderMatches(res.data.result);
+  else showToast(res.data.error || "Could not load matches", "error");
+}
+
+function testNoMatch() {
+  const sel = document.getElementById("lost-select");
+  for (const opt of sel.options) {
+    if (opt.value === "CF-1058") {
+      sel.value = "CF-1058";
+      loadMatches();
+      return;
+    }
+  }
+  showToast("No-match test record CF-1058 not present (maybe deleted).", "warning");
+}
+
+renderMatches(INITIAL_MATCH);
+</script>
+{% endblock %}

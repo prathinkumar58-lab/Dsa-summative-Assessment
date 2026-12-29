@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}Claim Queue — CampusFind{% endblock %}
+{% block page_title %}F5: Item Claims &amp; FIFO Verification Queue{% endblock %}
+{% block page_subtitle %}Public claim submission · Private reviewer approval strictly in First-In, First-Out (FIFO) order{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Submit a Claim (Public)</h2>
+        <p class="card-sub">Enqueues your request at the <strong>REAR</strong> of the FIFO queue</p>
+      </div>
+      <span class="badge badge-mono">enqueue: O(1)</span>
+    </div>
+    <form onsubmit="submitClaim(event)">
+      <div class="form-group">
+        <label for="claim-item">Found Item *</label>
+        <select id="claim-item" required>
+          {% for item in found_items %}
+            <option value="{{ item.id }}" {% if request.args.get('item_id') == item.id %}selected{% endif %}>
+              {{ item.id }} — {{ item.item_name }} ({{ item.location }} · {{ item.date }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="claim-alias">Claimant Alias (Synthetic / No Real PII) *</label>
+        <input id="claim-alias" class="input" required placeholder="e.g., Priya-M (Sem5)">
+      </div>
+      <div class="form-group">
+        <label for="claim-proof">Private Ownership Proof Details *</label>
+        <textarea id="claim-proof" required placeholder="Describe unique scratches, stickers, initials, or contents (hidden from public view)."></textarea>
+      </div>
+      <button type="submit" class="btn btn-success">Enqueue Claim Request</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Private Reviewer Verification</h2>
+        <p class="card-sub">Proof details and approve/reject actions are protected</p>
+      </div>
+      {% if is_reviewer %}
+        <button class="btn btn-secondary btn-sm" onclick="reviewerLogout()">Lock Reviewer Mode</button>
+      {% else %}
+        <span class="badge badge-pending">Locked</span>
+      {% endif %}
+    </div>
+
+    {% if not is_reviewer %}
+      {% if not reviewer_configured %}
+        <div class="alert alert-info">
+          <strong>Setup Note:</strong> <code>REVIEWER_PASSWORD</code> is not currently set in the environment.
+          Set <code>REVIEWER_PASSWORD</code> before starting the server (or in Render environment variables) to unlock private claim verification.
+          Public claim submission and the masked FIFO queue remain active.
+        </div>
+      {% endif %}
+      <form onsubmit="reviewerLogin(event)">
+        <div class="form-group">
+          <label for="rev-pass">Reviewer Passcode</label>
+          <input id="rev-pass" type="password" class="input" required placeholder="Enter configured REVIEWER_PASSWORD">
+        </div>
+        <button type="submit" class="btn btn-primary">Unlock Reviewer Queue</button>
+      </form>
+    {% else %}
+      <div id="reviewer-action-box"></div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Pending Claims Queue (FRONT → REAR · FIFO)</h2>
+      <p class="card-sub">Proof notes and full aliases are masked when viewing publicly</p>
+    </div>
+    <span class="badge badge-mono" id="queue-size-badge">{{ claims_view.queue_size }} pending</span>
+  </div>
+  <div id="pending-queue-box"></div>
+</div>
+
+<div class="card mb-0">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Processed Claim History</h2>
+      <p class="card-sub">Dequeued claims marked approved or rejected</p>
+    </div>
+  </div>
+  <div id="processed-box"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const IS_REVIEWER = {{ 'true' if is_reviewer else 'false' }};
+let CLAIMS_VIEW = {{ claims_view | tojson }};
+
+function renderClaims() {
+  document.getElementById("queue-size-badge").textContent = `${CLAIMS_VIEW.queue_size} pending`;
+
+  // Reviewer FIFO head card
+  if (IS_REVIEWER) {
+    const box = document.getElementById("reviewer-action-box");
+    const head = CLAIMS_VIEW.next_in_queue;
+    if (!head) {
+      box.innerHTML = `<div class="empty-state"><strong>Queue is empty.</strong><div class="small muted">No pending claims waiting for FIFO verification.</div></div>`;
+    } else {
+      box.innerHTML = `
+        <div class="alert alert-info mb-0" style="margin-bottom:12px;">
+          <strong>Next in FIFO Queue (FRONT):</strong> <span class="mono">${escapeHtml(head.claim_id)}</span>
+          for <strong>${escapeHtml(head.item_id)} — ${escapeHtml(head.item_name)}</strong>
+        </div>
+        <div class="small" style="margin-bottom:6px;"><strong>Claimant:</strong> ${escapeHtml(head.claimant_alias)}</div>
+        <div class="small" style="margin-bottom:12px;"><strong>Private Proof Note:</strong> ${escapeHtml(head.proof_note)}</div>
+        <div class="form-group">
+          <label for="rev-note">Reviewer Note</label>
+          <input id="rev-note" class="input" placeholder="e.g., Proof matched item markings">
+        </div>
+        <div class="toolbar">
+          <button class="btn btn-success btn-sm" onclick="processHead('approved')">✓ Approve &amp; Mark Returned</button>
+          <button class="btn btn-danger btn-sm" onclick="processHead('rejected')">✕ Reject &amp; Dequeue</button>
+        </div>
+      `;
+    }
+  }
+
+  // Pending table
+  const pend = document.getElementById("pending-queue-box");
+  if (!CLAIMS_VIEW.pending.length) {
+    pend.innerHTML = `<div class="empty-state"><strong>Claim queue is empty.</strong><div class="small muted">Submit a claim above to enqueue a new request.</div></div>`;
+  } else {
+    pend.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Queue Pos</th><th>Claim ID</th><th>Item</th><th>Claimant</th><th>Proof Note</th><th>Submitted</th></tr></thead>
+          <tbody>
+            ${CLAIMS_VIEW.pending.map(c => `
+              <tr>
+                <td><span class="badge ${c.queue_position === 1 ? 'badge-pending' : 'badge-mono'}">${c.queue_position === 1 ? 'FRONT (#1)' : '#' + c.queue_position}</span></td>
+                <td class="mono">${escapeHtml(c.claim_id)}</td>
+                <td><strong class="mono">${escapeHtml(c.item_id)}</strong> ${escapeHtml(c.item_name)}</td>
+                <td>${escapeHtml(c.claimant_alias)}</td>
+                <td class="small muted">${escapeHtml(c.proof_note)}</td>
+                <td class="mono small">${escapeHtml(c.created_at)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // Processed table
+  const proc = document.getElementById("processed-box");
+  if (!CLAIMS_VIEW.processed.length) {
+    proc.innerHTML = `<div class="empty-state">No processed claims yet.</div>`;
+  } else {
+    proc.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Claim ID</th><th>Item</th><th>Claimant</th><th>Status</th><th>Note</th><th>Reviewed At</th></tr></thead>
+          <tbody>
+            ${CLAIMS_VIEW.processed.map(c => `
+              <tr>
+                <td class="mono">${escapeHtml(c.claim_id)}</td>
+                <td><span class="mono">${escapeHtml(c.item_id)}</span> ${escapeHtml(c.item_name)}</td>
+                <td>${escapeHtml(c.claimant_alias)}</td>
+                <td><span class="badge badge-${c.status}">${c.status.toUpperCase()}</span></td>
+                <td class="small muted">${escapeHtml(c.reviewer_note || '—')}</td>
+                <td class="mono small">${escapeHtml(c.reviewed_at || '—')}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+}
+
+async function submitClaim(e) {
+  e.preventDefault();
+  const payload = {
+    item_id: document.getElementById("claim-item").value,
+    claimant_alias: document.getElementById("claim-alias").value.trim(),
+    proof_note: document.getElementById("claim-proof").value.trim(),
+  };
+  const res = await apiFetch("/api/claims", { method: "POST", body: JSON.stringify(payload) });
+  if (!res.ok) return showToast(res.data.error || "Could not submit claim", "error");
+  showToast(res.data.message, "success");
+  document.getElementById("claim-alias").value = "";
+  document.getElementById("claim-proof").value = "";
+  const listRes = await apiFetch("/api/claims");
+  if (listRes.ok) { CLAIMS_VIEW = listRes.data.claims; renderClaims(); }
+}
+
+async function processHead(decision) {
+  const noteEl = document.getElementById("rev-note");
+  const res = await apiFetch("/api/claims/process", {
+    method: "POST",
+    body: JSON.stringify({ decision, reviewer_note: noteEl ? noteEl.value.trim() : "" }),
+  });
+  if (!res.ok) return showToast(res.data.error || "Action failed", "error");
+  showToast(res.data.message, decision === "approved" ? "success" : "warning");
+  const listRes = await apiFetch("/api/claims");
+  if (listRes.ok) { CLAIMS_VIEW = listRes.data.claims; renderClaims(); }
+}
+
+async function reviewerLogin(e) {
+  e.preventDefault();
+  const password = document.getElementById("rev-pass").value;
+  const res = await apiFetch("/api/reviewer/login", { method: "POST", body: JSON.stringify({ password }) });
+  if (!res.ok) return showToast(res.data.error || "Login failed", "error");
+  showToast(res.data.message, "success");
+  setTimeout(() => window.location.reload(), 400);
+}
+
+async function reviewerLogout() {
+  await apiFetch("/api/reviewer/logout", { method: "POST" });
+  window.location.reload();
+}
+
+renderClaims();
+</script>
+{% endblock %}

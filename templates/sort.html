@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Sort Comparison — CampusFind{% endblock %}
+{% block page_title %}F3: Bubble Sort vs Insertion Sort{% endblock %}
+{% block page_subtitle %}Both algorithms implemented from scratch and compared on the exact same input{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="toolbar">
+    <div>
+      <label class="small muted" for="sort-by">Sort Field</label>
+      <select id="sort-by" class="input" style="width:170px;" onchange="runSortComparison()">
+        <option value="name" selected>Item Name (A–Z)</option>
+        <option value="date">Date Reported</option>
+      </select>
+    </div>
+    <div>
+      <label class="small muted" for="sort-order">Order</label>
+      <select id="sort-order" class="input" style="width:150px;" onchange="runSortComparison()">
+        <option value="asc" selected>Ascending</option>
+        <option value="desc">Descending</option>
+      </select>
+    </div>
+    <div>
+      <label class="small muted" for="sort-type">Filter Type</label>
+      <select id="sort-type" class="input" style="width:150px;" onchange="runSortComparison()">
+        <option value="">All Records</option>
+        <option value="lost">Lost Only</option>
+        <option value="found">Found Only</option>
+      </select>
+    </div>
+    <div style="align-self:flex-end;">
+      <button class="btn btn-primary" onclick="runSortComparison()">Compare Algorithms</button>
+    </div>
+    <div class="toolbar-spacer"></div>
+    <div id="match-status-badge" style="align-self:flex-end;"></div>
+  </div>
+</div>
+
+<div class="grid grid-2" id="algo-cards"></div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Visual Comparison (Same Input)</h2>
+      <p class="card-sub">Comparisons and swaps/shifts performed to reach identical sorted output</p>
+    </div>
+  </div>
+  <canvas id="sort-compare-chart" class="chart-canvas"></canvas>
+</div>
+
+<div class="card mb-0">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Sorted Output Preview</h2>
+      <p class="card-sub">Both algorithms produce the exact same order (tie-broken by item ID)</p>
+    </div>
+    <span class="badge badge-mono" id="sort-count-badge"></span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>ID</th><th>Item Name</th><th>Category</th><th>Location</th><th>Date</th><th>Type</th></tr></thead>
+      <tbody id="sorted-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let LAST_COMPARISON = {{ comparison | tojson }};
+
+function renderSortComparison(cmp) {
+  const b = cmp.bubble_sort;
+  const ins = cmp.insertion_sort;
+
+  document.getElementById("match-status-badge").innerHTML = cmp.results_match
+    ? `<span class="badge badge-found">Outputs Match 100% ✓ (n = ${cmp.input_size})</span>`
+    : `<span class="badge badge-lost">Mismatch Detected</span>`;
+
+  document.getElementById("algo-cards").innerHTML = `
+    <div class="card mb-0">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Bubble Sort (Early Exit)</h3>
+          <p class="card-sub">Adjacent swaps until pass completes cleanly</p>
+        </div>
+        ${cmp.faster_algorithm === 'Bubble Sort' ? '<span class="badge badge-approved">Faster</span>' : ''}
+      </div>
+      <div class="grid grid-2" style="gap:10px;">
+        <div class="metric-pill"><div class="small muted">Execution Time</div><strong>${b.elapsed_ms} ms (${b.elapsed_us} µs)</strong></div>
+        <div class="metric-pill"><div class="small muted">Comparisons</div><strong>${b.comparisons.toLocaleString()}</strong></div>
+        <div class="metric-pill"><div class="small muted">Swaps</div><strong>${b.swaps.toLocaleString()}</strong></div>
+        <div class="metric-pill"><div class="small muted">Passes</div><strong>${b.passes}</strong></div>
+      </div>
+      <div class="small muted mt-12 mono">Best: ${b.best_case} · Avg: ${b.average_case} · Worst: ${b.worst_case} · Space: ${b.space_complexity}</div>
+    </div>
+    <div class="card mb-0">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Insertion Sort</h3>
+          <p class="card-sub">Inserts each item into the sorted left prefix</p>
+        </div>
+        ${cmp.faster_algorithm === 'Insertion Sort' ? '<span class="badge badge-approved">Faster</span>' : ''}
+      </div>
+      <div class="grid grid-2" style="gap:10px;">
+        <div class="metric-pill"><div class="small muted">Execution Time</div><strong>${ins.elapsed_ms} ms (${ins.elapsed_us} µs)</strong></div>
+        <div class="metric-pill"><div class="small muted">Comparisons</div><strong>${ins.comparisons.toLocaleString()}</strong></div>
+        <div class="metric-pill"><div class="small muted">Shifts</div><strong>${ins.shifts.toLocaleString()}</strong></div>
+        <div class="metric-pill"><div class="small muted">Diff vs Bubble</div><strong>${cmp.comparison_diff >= 0 ? '-' + cmp.comparison_diff : '+' + Math.abs(cmp.comparison_diff)} cmp</strong></div>
+      </div>
+      <div class="small muted mt-12 mono">Best: ${ins.best_case} · Avg: ${ins.average_case} · Worst: ${ins.worst_case} · Space: ${ins.space_complexity}</div>
+    </div>
+  `;
+
+  drawGroupedBarChart(
+    "sort-compare-chart",
+    ["Comparisons", "Swaps / Shifts"],
+    [
+      { name: "Bubble Sort", color: "#4338ca", values: [b.comparisons, b.swaps] },
+      { name: "Insertion Sort", color: "#059669", values: [ins.comparisons, ins.shifts] },
+    ]
+  );
+
+  document.getElementById("sort-count-badge").textContent = `${cmp.input_size} records sorted`;
+  document.getElementById("sorted-tbody").innerHTML = ins.items.map((it, idx) => `
+    <tr>
+      <td class="mono muted">${idx + 1}</td>
+      <td class="mono">${escapeHtml(it.id)}</td>
+      <td><strong>${escapeHtml(it.item_name)}</strong></td>
+      <td>${escapeHtml(it.category)}</td>
+      <td>${escapeHtml(it.location)}</td>
+      <td class="mono">${escapeHtml(it.date)}</td>
+      <td><span class="badge badge-${it.report_type}">${it.report_type.toUpperCase()}</span></td>
+    </tr>
+  `).join("");
+}
+
+async function runSortComparison() {
+  const sortBy = document.getElementById("sort-by").value;
+  const order = document.getElementById("sort-order").value;
+  const reportType = document.getElementById("sort-type").value;
+  const res = await apiFetch(`/api/sort?sort_by=${sortBy}&order=${order}&report_type=${reportType}`);
+  if (res.ok) {
+    LAST_COMPARISON = res.data.comparison;
+    renderSortComparison(LAST_COMPARISON);
+  }
+}
+
+renderSortComparison(LAST_COMPARISON);
+window.addEventListener("resize", () => renderSortComparison(LAST_COMPARISON));
+</script>
+{% endblock %}
